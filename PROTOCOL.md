@@ -163,6 +163,9 @@ Sec-WebSocket-Version: 13
 | `point` | object | 是 | 起点，`{x, y}`，见 3.7 坐标系 |
 | `pointerId` | number | 否 | 触摸/鼠标指针 id，默认 `0`，用于多点触控区分 |
 
+* 连续笔画（`pen` / `eraser`）由 `draw_move` 逐点追加；形状笔画（`rect` / `arrow` / `ellipse`）只由起点和终点决定几何，`draw_move` 每次都携带**最新终点**，服务端对该类笔画只保留首尾两点（`points[0]` 为起点，`points[points.length - 1]` 为终点），避免高频移动把点数组撑大。
+* 浏览器端橡皮擦默认使用 4 倍画笔线宽（`lineWidth × 4`），App 端按收到的 `lineWidth` 原样渲染，不做特殊处理。
+
 #### 3.4.2 画笔移动 `draw_move`
 
 ```json
@@ -215,7 +218,7 @@ Sec-WebSocket-Version: 13
 * 服务端清空本地画布后，`rev`（画布修订号）加 1，并广播 `clear_ack`。
 * 若 App 端「允许浏览器标注」关闭，服务端回 `error`（`READONLY`）且不执行。
 
-#### 3.4.5 撤销 `undo`（可选，Phase 2 后备）
+#### 3.4.5 撤销 `undo`
 
 ```json
 { "v": 1, "type": "undo", "seq": 5, "ts": 1765680001300, "data": { "strokeId": "s-1" } }
@@ -223,7 +226,11 @@ Sec-WebSocket-Version: 13
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `strokeId` | string | 否 | 指定要撤销的笔画；缺省撤销最后一笔 |
+| `strokeId` | string | 否 | 指定要撤销的笔画；缺省撤销该连接最近一笔 |
+
+* 只能撤销**本连接自己**的笔画；指定 `strokeId` 不存在或不属于该连接时静默忽略。
+* 服务端移除笔画后向其他浏览器广播 `draw_relay`，`origin` 为 `undo`，仅带 `from` 与 `strokeId`；发起方已在本地移除，不回显。
+* 「允许浏览器标注」关闭时回 `error`（`READONLY`）。
 
 #### 3.4.6 心跳响应 `pong`
 
@@ -295,9 +302,9 @@ Sec-WebSocket-Version: 13
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `from` | string | 来源客户端 id（服务端分配） |
-| `origin` | string | 原始消息类型：`draw_start` / `draw_move` / `draw_end` / `clear_all` |
-| `strokeId` | string | 笔画标识 |
-| 其他字段 | — | 与对应 `origin` 消息的 `data` 字段一致（`draw_start` 会带 `tool`/`color`/`lineWidth`/`refWidth`/`point`） |
+| `origin` | string | 原始消息类型：`draw_start` / `draw_move` / `draw_end` / `undo` / `clear_all` |
+| `strokeId` | string | 笔画标识（`clear_all` 时缺省） |
+| 其他字段 | — | 与对应 `origin` 消息的 `data` 字段一致（`draw_start` 会带 `tool`/`color`/`lineWidth`/`refWidth`/`point`）；`undo` 只带 `from` 与 `strokeId`，接收方按 `from:strokeId` 删除本地笔画 |
 
 #### 3.5.5 错误 `error`
 

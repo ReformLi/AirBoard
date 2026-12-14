@@ -230,6 +230,11 @@ struct Index {
     context.fillStyle = stroke.color;
     context.globalCompositeOperation = stroke.tool === 'eraser' ? 'destination-out' : 'source-over';
 
+    if (stroke.tool === 'rect' || stroke.tool === 'ellipse' || stroke.tool === 'arrow') {
+      this.drawShape(context, stroke, width, height, lineWidth);
+      return;
+    }
+
     if (points.length === 1) {
       context.beginPath();
       context.arc(points[0].x * width, points[0].y * height, lineWidth / 2, 0, Math.PI * 2);
@@ -241,6 +246,48 @@ struct Index {
     for (let i = 1; i < points.length; i++) {
       context.lineTo(points[i].x * width, points[i].y * height);
     }
+    context.stroke();
+  }
+
+  private drawShape(context: CanvasRenderingContext2D, stroke: AirBoardStroke,
+    width: number, height: number, lineWidth: number): void {
+    const points: AirBoardDrawPoint[] = stroke.points;
+    const first: AirBoardDrawPoint = points[0];
+    const last: AirBoardDrawPoint = points[points.length - 1];
+    const x1: number = first.x * width;
+    const y1: number = first.y * height;
+    const x2: number = last.x * width;
+    const y2: number = last.y * height;
+
+    if (stroke.tool === 'rect') {
+      const left: number = Math.min(x1, x2);
+      const top: number = Math.min(y1, y2);
+      context.strokeRect(left, top, Math.abs(x2 - x1), Math.abs(y2 - y1));
+      return;
+    }
+    if (stroke.tool === 'ellipse') {
+      const centerX: number = (x1 + x2) / 2;
+      const centerY: number = (y1 + y2) / 2;
+      const radiusX: number = Math.abs(x2 - x1) / 2;
+      const radiusY: number = Math.abs(y2 - y1) / 2;
+      context.beginPath();
+      context.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
+      context.stroke();
+      return;
+    }
+
+    context.beginPath();
+    context.moveTo(x1, y1);
+    context.lineTo(x2, y2);
+    context.stroke();
+    const angle: number = Math.atan2(y2 - y1, x2 - x1);
+    const headLength: number = Math.max(10, lineWidth * 4);
+    const spread: number = Math.PI / 7;
+    context.beginPath();
+    context.moveTo(x2, y2);
+    context.lineTo(x2 - headLength * Math.cos(angle - spread), y2 - headLength * Math.sin(angle - spread));
+    context.moveTo(x2, y2);
+    context.lineTo(x2 - headLength * Math.cos(angle + spread), y2 - headLength * Math.sin(angle + spread));
     context.stroke();
   }
 

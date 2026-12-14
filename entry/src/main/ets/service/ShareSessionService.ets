@@ -237,6 +237,10 @@ export class AirBoardShareSession implements AirBoardFrameProvider, AirBoardWsSe
     }
     if (message.type === 'clear_all') {
       this.handleClearAll(connection);
+      return;
+    }
+    if (message.type === 'undo') {
+      this.handleUndo(connection, message);
     }
   }
 
@@ -294,6 +298,22 @@ export class AirBoardShareSession implements AirBoardFrameProvider, AirBoardWsSe
     this.hub.broadcastTextExcept(this.buildEndRelay(connection, strokeId), connection);
   }
 
+  private handleUndo(connection: AirBoardWsConnection, message: AirBoardWsMessage): void {
+    if (!this.drawAllowed) {
+      this.hub.sendError(connection, 'READONLY', 'browser drawing disabled by host');
+      return;
+    }
+    const requestedId: string = AirBoardDrawProtocol.parseStrokeId(message.payload);
+    const removed: AirBoardStroke | null = requestedId.length > 0 ?
+      this.annotations.remove(connection.id, requestedId) :
+      this.annotations.removeLastFrom(connection.id);
+    if (removed === null) {
+      return;
+    }
+    this.hub.broadcastTextExcept(this.buildUndoRelay(connection, removed.id), connection);
+    AirBoardLogger.info(`stroke undone by ${connection.id}: ${removed.id}`);
+  }
+
   private handleClearAll(connection: AirBoardWsConnection): void {
     if (!this.drawAllowed) {
       this.hub.sendError(connection, 'READONLY', 'browser drawing disabled by host');
@@ -333,6 +353,11 @@ export class AirBoardShareSession implements AirBoardFrameProvider, AirBoardWsSe
   private buildEndRelay(connection: AirBoardWsConnection, strokeId: string): string {
     return `{"v":1,"type":"draw_relay","seq":0,"ts":${Date.now()},"data":{` +
       `"from":"${connection.id}","origin":"draw_end","strokeId":"${strokeId}"}}`;
+  }
+
+  private buildUndoRelay(connection: AirBoardWsConnection, strokeId: string): string {
+    return `{"v":1,"type":"draw_relay","seq":0,"ts":${Date.now()},"data":{` +
+      `"from":"${connection.id}","origin":"undo","strokeId":"${strokeId}"}}`;
   }
 
   private generateSessionId(): string {

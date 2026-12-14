@@ -27,8 +27,18 @@ export class AirBoardAnnotationStore {
     if (stroke === null) {
       return false;
     }
-    for (const point of points) {
-      stroke.points.push(point);
+    const isShape: boolean = stroke.tool === 'rect' || stroke.tool === 'arrow' || stroke.tool === 'ellipse';
+    if (isShape) {
+      const endPoint: AirBoardDrawPoint = points[points.length - 1];
+      if (stroke.points.length >= 2) {
+        stroke.points[1] = endPoint;
+      } else {
+        stroke.points.push(endPoint);
+      }
+    } else {
+      for (const point of points) {
+        stroke.points.push(point);
+      }
     }
     this.notify();
     return true;
@@ -47,6 +57,30 @@ export class AirBoardAnnotationStore {
     this.strokes = [];
     this.revision++;
     this.notify();
+  }
+
+  remove(from: string, strokeId: string): AirBoardStroke | null {
+    for (let i = this.strokes.length - 1; i >= 0; i--) {
+      const stroke: AirBoardStroke = this.strokes[i];
+      if (stroke.id === strokeId && stroke.from === from) {
+        this.strokes.splice(i, 1);
+        this.notify();
+        return stroke;
+      }
+    }
+    return null;
+  }
+
+  removeLastFrom(from: string): AirBoardStroke | null {
+    for (let i = this.strokes.length - 1; i >= 0; i--) {
+      const stroke: AirBoardStroke = this.strokes[i];
+      if (stroke.from === from) {
+        this.strokes.splice(i, 1);
+        this.notify();
+        return stroke;
+      }
+    }
+    return null;
   }
 
   reset(): void {

@@ -104,7 +104,7 @@
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding: 6px 10px;
     border-radius: 12px;
     background: rgba(15, 17, 21, 0.82);
@@ -112,6 +112,19 @@
     backdrop-filter: blur(6px);
   }
   .toolbar.disabled { opacity: 0.4; pointer-events: none; }
+  .tool {
+    width: 30px;
+    height: 28px;
+    border: none;
+    border-radius: 8px;
+    background: #232833;
+    color: #C9D1DE;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .tool:active { background: #2E3442; }
+  .tool.active { background: #1F6FEB; color: #FFFFFF; }
   .swatch {
     width: 24px;
     height: 24px;
@@ -121,10 +134,10 @@
     padding: 0;
   }
   .swatch.active { border-color: #FFFFFF; }
-  .toolbar .divider { width: 1px; height: 20px; background: #2E3442; }
-  .toolbar button.clear {
+  .toolbar .divider { width: 1px; height: 20px; background: #2E3442; margin: 0 2px; }
+  .toolbar button.text {
     height: 28px;
-    padding: 0 12px;
+    padding: 0 10px;
     border: none;
     border-radius: 8px;
     background: #2E3442;
@@ -132,7 +145,7 @@
     font-size: 12px;
     cursor: pointer;
   }
-  .toolbar button.clear:active { background: #3A4152; }
+  .toolbar button.text:active { background: #3A4152; }
   .badge {
     position: absolute;
     left: 12px;
@@ -170,12 +183,7 @@
   }
   .meta b { color: #4D8DFF; font-weight: 600; }
   .meta .status { display: inline-flex; align-items: center; gap: 6px; }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #5A6274;
-  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #5A6274; }
   .dot.connecting { background: #E8A23A; }
   .dot.online { background: #34C77B; }
   .dot.readonly { background: #E8A23A; }
@@ -201,11 +209,17 @@
     <canvas id="board"></canvas>
     <div class="badge hidden" id="readOnlyBadge">主机已关闭标注</div>
     <div class="toolbar" id="toolbar">
+      <button class="tool active" type="button" data-tool="pen" title="画笔">笔</button>
+      <button class="tool" type="button" data-tool="eraser" title="橡皮擦">擦</button>
+      <button class="tool" type="button" data-tool="rect" title="矩形">▭</button>
+      <button class="tool" type="button" data-tool="arrow" title="箭头">↗</button>
+      <div class="divider"></div>
       <button class="swatch active" type="button" data-color="#FF3B30" style="background:#FF3B30"></button>
       <button class="swatch" type="button" data-color="#4D8DFF" style="background:#4D8DFF"></button>
       <button class="swatch" type="button" data-color="#34C77B" style="background:#34C77B"></button>
       <div class="divider"></div>
-      <button class="clear" id="clearBtn" type="button">清空</button>
+      <button class="text" id="undoBtn" type="button">撤销</button>
+      <button class="text" id="clearBtn" type="button">清空</button>
     </div>
   </div>
 
@@ -240,8 +254,10 @@
   var toolbar = document.getElementById('toolbar');
   var readOnlyBadge = document.getElementById('readOnlyBadge');
   var clearBtn = document.getElementById('clearBtn');
+  var undoBtn = document.getElementById('undoBtn');
   var toast = document.getElementById('toast');
 
+  var tool = 'pen';
   var color = '#FF3B30';
   var socket = null;
   var seq = 0;
@@ -251,10 +267,11 @@
   var manualClose = false;
   var reconnectTimer = null;
   var activeStroke = null;
+  var localStrokes = [];
+  var remoteStrokes = {};
   var pendingPoints = [];
   var lastSendAt = 0;
   var strokeCounter = 0;
-  var remoteStrokes = {};
 
   function setStatus(text, state) {
     statusLabel.textContent = text;
@@ -271,7 +288,7 @@
     toolbar.classList.toggle('disabled', !canDraw);
     board.classList.toggle('locked', !canDraw);
     readOnlyBadge.classList.toggle('hidden', canDraw);
-    if (!canDraw && activeStroke) {
+    if (!canDraw) {
       finishStroke();
     }
   }
@@ -305,46 +322,94 @@
     board.width = Math.round(width * dpr);
     board.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    renderAll();
   }
 
   window.addEventListener('resize', layout);
   view.addEventListener('load', layout);
   layout();
 
-  function lineWidthPx() {
-    return Math.max(1, LINE_WIDTH * board.clientWidth / REF_WIDTH);
+  /* ---------- 绘制 ---------- */
+  function strokeWidth(stroke) {
+    var refWidth = stroke.refWidth > 0 ? stroke.refWidth : REF_WIDTH;
+    return Math.max(1, stroke.lineWidth * board.clientWidth / refWidth);
   }
 
-  function strokePxWidth(refLineWidth) {
-    return Math.max(1, refLineWidth * board.clientWidth / REF_WIDTH);
-  }
-
-  function drawDot(point, strokeColor, widthPx) {
+  function paintStroke(stroke) {
+    var points = stroke.points;
+    if (!points || points.length === 0) {
+      return;
+    }
     var w = board.clientWidth;
     var h = board.clientHeight;
-    ctx.beginPath();
-    ctx.fillStyle = strokeColor;
-    ctx.arc(point.x * w, point.y * h, widthPx / 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function drawSegment(from, to, strokeColor, widthPx) {
-    var w = board.clientWidth;
-    var h = board.clientHeight;
-    ctx.beginPath();
-    ctx.strokeStyle = strokeColor;
+    var widthPx = strokeWidth(stroke);
     ctx.lineWidth = widthPx;
-    ctx.moveTo(from.x * w, from.y * h);
-    ctx.lineTo(to.x * w, to.y * h);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = stroke.color;
+    ctx.fillStyle = stroke.color;
+    ctx.globalCompositeOperation = stroke.tool === 'eraser' ? 'destination-out' : 'source-over';
+
+    var first = points[0];
+    var last = points[points.length - 1];
+
+    if (stroke.tool === 'rect') {
+      ctx.strokeRect(Math.min(first.x, last.x) * w, Math.min(first.y, last.y) * h,
+        Math.abs(last.x - first.x) * w, Math.abs(last.y - first.y) * h);
+      return;
+    }
+    if (stroke.tool === 'arrow') {
+      ctx.beginPath();
+      ctx.moveTo(first.x * w, first.y * h);
+      ctx.lineTo(last.x * w, last.y * h);
+      ctx.stroke();
+      var angle = Math.atan2((last.y - first.y) * h, (last.x - first.x) * w);
+      var head = Math.max(10, widthPx * 4);
+      var spread = Math.PI / 7;
+      ctx.beginPath();
+      ctx.moveTo(last.x * w, last.y * h);
+      ctx.lineTo(last.x * w - head * Math.cos(angle - spread), last.y * h - head * Math.sin(angle - spread));
+      ctx.moveTo(last.x * w, last.y * h);
+      ctx.lineTo(last.x * w - head * Math.cos(angle + spread), last.y * h - head * Math.sin(angle + spread));
+      ctx.stroke();
+      return;
+    }
+
+    if (points.length === 1) {
+      ctx.beginPath();
+      ctx.arc(first.x * w, first.y * h, widthPx / 2, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(points[0].x * w, points[0].y * h);
+    for (var i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].x * w, points[i].y * h);
+    }
     ctx.stroke();
   }
 
-  function clearBoard() {
+  function renderAll() {
+    ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, board.clientWidth, board.clientHeight);
+    for (var i = 0; i < localStrokes.length; i++) {
+      paintStroke(localStrokes[i]);
+    }
+    if (activeStroke) {
+      paintStroke(activeStroke);
+    }
+    var keys = Object.keys(remoteStrokes);
+    for (var k = 0; k < keys.length; k++) {
+      paintStroke(remoteStrokes[keys[k]]);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function clearBoard() {
+    localStrokes = [];
     remoteStrokes = {};
+    activeStroke = null;
+    renderAll();
   }
 
   /* ---------- 坐标与发送 ---------- */
@@ -367,10 +432,18 @@
   }
 
   function flushPoints() {
-    if (pendingPoints.length === 0 || !activeStroke) {
+    if (!activeStroke) {
+      pendingPoints = [];
       return;
     }
     lastSendAt = Date.now();
+    var isShape = activeStroke.tool === 'rect' || activeStroke.tool === 'arrow';
+    if (isShape) {
+      var end = activeStroke.points[activeStroke.points.length - 1];
+      pendingPoints = [];
+      send('draw_move', { strokeId: activeStroke.id, points: [end] });
+      return;
+    }
     while (pendingPoints.length > 0) {
       var chunk = pendingPoints.splice(0, MAX_POINTS_PER_MSG);
       send('draw_move', { strokeId: activeStroke.id, points: chunk });
@@ -384,18 +457,27 @@
     event.preventDefault();
     try { board.setPointerCapture(event.pointerId); } catch (err) {}
     strokeCounter += 1;
-    activeStroke = { id: 's-' + strokeCounter, last: normalize(event) };
+    var point = normalize(event);
+    var strokeWidth = tool === 'eraser' ? LINE_WIDTH * 4 : LINE_WIDTH;
+    activeStroke = {
+      id: 's-' + strokeCounter,
+      tool: tool,
+      color: color,
+      lineWidth: strokeWidth,
+      refWidth: REF_WIDTH,
+      points: [point]
+    };
     pendingPoints = [];
     send('draw_start', {
       strokeId: activeStroke.id,
-      tool: 'pen',
-      color: color,
-      lineWidth: LINE_WIDTH,
+      tool: activeStroke.tool,
+      color: activeStroke.color,
+      lineWidth: activeStroke.lineWidth,
       refWidth: REF_WIDTH,
-      point: activeStroke.last,
+      point: point,
       pointerId: event.pointerId
     });
-    drawDot(activeStroke.last, color, lineWidthPx());
+    renderAll();
   }
 
   function moveStroke(event) {
@@ -404,9 +486,14 @@
     }
     event.preventDefault();
     var point = normalize(event);
-    drawSegment(activeStroke.last, point, color, lineWidthPx());
-    activeStroke.last = point;
-    pendingPoints.push(point);
+    if (activeStroke.tool === 'rect' || activeStroke.tool === 'arrow') {
+      activeStroke.points[1] = point;
+      activeStroke.points.length = Math.min(activeStroke.points.length, 2);
+    } else {
+      activeStroke.points.push(point);
+      pendingPoints.push(point);
+    }
+    renderAll();
     if (Date.now() - lastSendAt >= SEND_INTERVAL_MS) {
       flushPoints();
     }
@@ -418,7 +505,9 @@
     }
     flushPoints();
     send('draw_end', { strokeId: activeStroke.id });
+    localStrokes.push(activeStroke);
     activeStroke = null;
+    renderAll();
   }
 
   board.addEventListener('pointerdown', beginStroke);
@@ -428,6 +517,17 @@
   board.addEventListener('pointerleave', function () { finishStroke(); });
 
   /* ---------- 工具条 ---------- */
+  var toolButtons = toolbar.querySelectorAll('.tool');
+  for (var t = 0; t < toolButtons.length; t++) {
+    toolButtons[t].addEventListener('click', function (event) {
+      tool = event.currentTarget.getAttribute('data-tool') || 'pen';
+      for (var j = 0; j < toolButtons.length; j++) {
+        toolButtons[j].classList.remove('active');
+      }
+      event.currentTarget.classList.add('active');
+    });
+  }
+
   var swatches = toolbar.querySelectorAll('.swatch');
   for (var i = 0; i < swatches.length; i++) {
     swatches[i].addEventListener('click', function (event) {
@@ -438,6 +538,15 @@
       event.currentTarget.classList.add('active');
     });
   }
+
+  undoBtn.addEventListener('click', function () {
+    if (!canDraw || !isOpen() || localStrokes.length === 0) {
+      return;
+    }
+    localStrokes.pop();
+    send('undo', {});
+    renderAll();
+  });
 
   clearBtn.addEventListener('click', function () {
     if (!canDraw || !isOpen()) {
@@ -462,6 +571,9 @@
     if (message.type === 'hello') {
       canDraw = data.canDraw !== false;
       if (typeof data.rev === 'number') {
+        if (data.rev > rev) {
+          clearBoard();
+        }
         rev = data.rev;
         revLabel.textContent = String(rev);
       }
@@ -499,9 +611,15 @@
   function handleRelay(data) {
     var key = relayKey(data);
     if (data.origin === 'draw_start') {
-      var start = data.point || { x: 0, y: 0 };
-      remoteStrokes[key] = { last: start, color: data.color || '#FF3B30', lineWidth: data.lineWidth || LINE_WIDTH };
-      drawDot(start, remoteStrokes[key].color, strokePxWidth(remoteStrokes[key].lineWidth));
+      remoteStrokes[key] = {
+        id: data.strokeId,
+        tool: data.tool || 'pen',
+        color: data.color || '#FF3B30',
+        lineWidth: data.lineWidth || LINE_WIDTH,
+        refWidth: data.refWidth || REF_WIDTH,
+        points: [data.point || { x: 0, y: 0 }]
+      };
+      renderAll();
       return;
     }
     if (data.origin === 'draw_move') {
@@ -510,14 +628,24 @@
         return;
       }
       var points = data.points || [];
-      for (var k = 0; k < points.length; k++) {
-        drawSegment(stroke.last, points[k], stroke.color, strokePxWidth(stroke.lineWidth));
-        stroke.last = points[k];
+      if (stroke.tool === 'rect' || stroke.tool === 'arrow') {
+        if (points.length > 0) {
+          stroke.points[1] = points[points.length - 1];
+        }
+      } else {
+        for (var k = 0; k < points.length; k++) {
+          stroke.points.push(points[k]);
+        }
       }
+      renderAll();
       return;
     }
     if (data.origin === 'draw_end') {
+      return;
+    }
+    if (data.origin === 'undo') {
       delete remoteStrokes[key];
+      renderAll();
       return;
     }
     if (data.origin === 'clear_all') {
@@ -607,7 +735,9 @@
     frames += 1;
   };
   view.onerror = function () {
-    setStatus(isOpen() ? '等待画面…' : statusLabel.textContent, isOpen() ? 'online' : 'offline');
+    if (isOpen()) {
+      setStatus('等待画面…', 'online');
+    }
   };
 
   function pullFrame() {
