@@ -116,7 +116,17 @@ Phase 2 将新增 **WebSocket 标注协议**（`/ws`，JSON 文本帧），定�
 | [PROTOCOL.md](./PROTOCOL.md) | 通信协议：HTTP 接口 + WebSocket 标注 JSON 格式（含字段表与示例） |
 | [UI_DESIGN.md](./UI_DESIGN.md) | UI 设计规范：色彩、字体、间距、组件与页面布局基线 |
 
-## 7. 附录
+## 7. 开发期校验
+
+多客户端标注互看（形状 / 撤销 / 清空）可用零依赖脚本回归，无需打开浏览器：
+
+```bash
+node tools/relay-regression.js --host 127.0.0.1 --port 18080 --code <配对码>
+```
+
+脚本会建立两个 WebSocket 客户端，覆盖 17 项断言：握手、pen / rect / arrow 回放、双向互看、按 `strokeId` 撤销、`clear_ack` 修订号递增、发送方不回显。端口为设备 8080 经 `hdc fport` 映射后的本地端口，配对码在 App 首页查看。
+
+## 8. 附录
 
 * **英文名**：AirBoard
 * **中文名**：隔空画板

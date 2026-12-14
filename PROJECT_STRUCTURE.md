@@ -15,7 +15,9 @@ AirBoard/
 ├── README.md                 # 需求总纲与路线图
 ├── PROJECT_STRUCTURE.md      # 本文档
 ├── PROTOCOL.md               # 通信协议
-└── UI_DESIGN.md              # UI 设计规范
+├── UI_DESIGN.md              # UI 设计规范
+└── tools/                    # 开发期校验脚本（不打包进应用）
+    └── relay-regression.js   # 多客户端 draw_relay / undo / clear_all 回归（零依赖）
 ```
 
 ## 2. entry 模块结构
