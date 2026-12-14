@@ -51,9 +51,9 @@ entry/
 | `capture/` | 画面帧源层：统一 `FrameSource` 接口 + 各平台/各模式实现 | `FrameSource.ets`、`ScreenFrameSource.ets`、`StaticFrameSource.ets` | HTTP 路由、页面状态 |
 | `common/` | 无状态工具类：常量、日志、字节处理 | `Constants.ets`、`Logger.ets`、`BytesUtil.ets` | 持有业务状态、依赖 UI |
 | `ws/` | WebSocket 服务端：握手、帧编解码、连接管理、信令分发 | `WsHub.ets`、`WsFrame.ets`、`WsConnection.ets`、`WsTypes.ets` | 绘制渲染、UI |
-| `protocol/`（Phase 2 规划） | 协议模型：`DrawStartPayload` 等显式 interface、序列化/校验 | 待新增 | socket 收发 |
+| `protocol/` | 协议模型与解析：`AirBoardStroke` 等显式模型、字段校验与裁剪 | `DrawProtocol.ets` | socket 收发 |
 | `pair/` | 配对码生成与格式校验 | `PairCode.ets` | 网络字节层 |
-| `canvas/`（Phase 2 规划） | 标注渲染：矢量路径模型与 Canvas 绘制 | 待新增 | 网络收发 |
+| `canvas/` | 标注数据存储：笔画增删、修订号、变更通知 | `AnnotationStore.ets` | 网络收发、UI 布局 |
 | `platform/`（跨平台适配层） | 平台差异接口与实现选择（录屏、网络服务、剪贴板等） | 待新增（见第 4 节） | 具体业务规则 |
 
 **依赖方向（单向，禁止反向）**：

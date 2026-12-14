@@ -17,21 +17,40 @@
 /.preview/
 **/.preview/
 
+# 构建产物（HAP / HSP / HAR / APP 包，正常只存在于 build/ 下，此处兜底）
+*.hap
+*.hsp
+*.har
+*.app
+*.idsig
+
 /.appanalyzer/
 /.test/
 **/.test/
 
 /.idea/
 *.iml
+.deveco/
+.deveco
+.fleet/
 
 # Native / C++ / NAPI 缓存与配置
 .cxx/
 **/.cxx/
 /.clangd
+**/.clangd
 /.clang-format
 /.clang-tidy
 /externalNativeBuild/
 **/.externalNativeBuild/
+CMakeUserPresets.json
+
+# 崩溃转储 / 内核 core（模拟器或真机异常时生成）
+*.dmp
+Crash_*.dmp
+core
+core.*
+*.trace
 
 # HarmonyOS 本地环境与路径
 local.properties

@@ -94,13 +94,13 @@ Phase 2 将新增 **WebSocket 标注协议**（`/ws`，JSON 文本帧），定�
 * [ ] Android 侧 `MediaProjection` 适配（后续阶段）
 * 备注：模拟器不支持系统级录屏采集（官方限制），仅能验证授权弹窗与降级链路；真实屏幕帧需在真机验证
 
-### Phase 2：实时标注与双向互动 (核心体验) —— 进行中
+### Phase 2：实时标注与双向互动 (核心体验) —— 已完成
 
 * [x] 手写 WebSocket 服务端（RFC 6455 握手 + 掩码帧解析 + 关闭握手），与 HTTP 共用监听端口，路径 `/ws`
 * [x] 浏览器 Web 页面引入 Canvas 画板与 WebSocket 客户端（归一化坐标、16ms 批量发送、连接状态灯、重连）
 * [x] 6 位配对码验证（Query `code` 或 `X-Airboard-Code` 头，握手阶段 401 拒绝）、App 首页展示配对码
-* [ ] App 端使用 ArkUI `Canvas` 组件按协议实时渲染标注
-* [ ] 「允许浏览器标注」开关与 `permission_update` 下发
+* [x] App 端使用 ArkUI `Canvas` 全屏叠加层按协议实时渲染标注（pen / eraser 合成、多客户端 `draw_relay`）
+* [x] 「允许浏览器标注」开关联动 `permission_update`，关闭后浏览器画笔锁定、服务端回 `READONLY`；`clear_all` 广播 `clear_ack`
 
 ### Phase 3：性能优化与上架准备 (产品化)
 
