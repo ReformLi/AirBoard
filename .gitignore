@@ -1,0 +1,138 @@
+# =========================================================
+# HarmonyOS / DevEco Studio / OpenHarmony
+# =========================================================
+/node_modules/
+**/node_modules/
+
+/oh_modules/
+**/oh_modules/
+/.ohpm/
+**/.ohpm/
+
+/.hvigor/
+**/.hvigor/
+
+/build/
+**/build/
+/.preview/
+**/.preview/
+
+/.appanalyzer/
+/.test/
+**/.test/
+
+/.idea/
+*.iml
+
+# Native / C++ / NAPI 缓存与配置
+.cxx/
+**/.cxx/
+/.clangd
+/.clang-format
+/.clang-tidy
+/externalNativeBuild/
+**/.externalNativeBuild/
+
+# HarmonyOS 本地环境与路径
+local.properties
+
+# =========================================================
+# 签名 / 证书 / 密钥（非常重要，严禁提交）
+# =========================================================
+*.p12
+*.p7b
+*.cer
+*.csr
+*.pem
+*.key
+*.keystore
+*.jks
+signingConfigs/
+key.properties
+secrets.properties
+
+# =========================================================
+# ArkUI-X / Android / Gradle（后续跨端预留）
+# =========================================================
+.gradle/
+**/.gradle/
+/captures/
+.externalNativeBuild/
+.kotlin/
+**/.kotlin/
+
+obj/
+**/obj/
+
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.smali
+
+# 注意：Gradle Wrapper 通常需要提交，所以不要忽略
+# gradlew / gradlew.bat / gradle/wrapper/
+
+# =========================================================
+# Node / Web / 前端工具链
+# =========================================================
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+.pnpm-store/
+.npm/
+.cache/
+**/.cache/
+.parcel-cache/
+.eslintcache
+
+/dist/
+/.web-build/
+
+coverage/
+**/coverage/
+
+# =========================================================
+# 本地环境变量
+# =========================================================
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# =========================================================
+# 日志 / 临时文件 / 测试输出
+# =========================================================
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+test-results/
+**/test-results/
+allure-results/
+**/allure-results/
+
+*.hprof
+
+# =========================================================
+# IDE / 编辑器 / 操作系统
+# =========================================================
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+
+*.swp
+*.swo
+*~
+
+.DS_Store
+Thumbs.db
+desktop.ini

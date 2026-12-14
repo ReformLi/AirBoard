@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AirBoard 隔空画板</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "HarmonyOS Sans", "Segoe UI", Roboto, sans-serif;
+    background: #0F1115;
+    color: #F2F4F8;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    padding: 18px 24px 10px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+  header p { margin: 0; font-size: 12px; color: #8B93A6; }
+  .pair-bar {
+    margin: 0 24px 10px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #171A21;
+    border: 1px solid #262B36;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+  .pair-bar.hidden { display: none; }
+  .pair-bar label { color: #8B93A6; white-space: nowrap; }
+  .pair-bar input {
+    flex: 1;
+    min-width: 0;
+    max-width: 200px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid #2E3442;
+    background: #0F1115;
+    color: #F2F4F8;
+    font-size: 15px;
+    letter-spacing: 4px;
+    outline: none;
+  }
+  .pair-bar input:focus { border-color: #4D8DFF; }
+  .pair-bar button {
+    height: 34px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 8px;
+    background: #1F6FEB;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .pair-bar button:active { background: #1A5FCC; }
+  main {
+    flex: 1;
+    min-height: 0;
+    padding: 0 24px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: #171A21;
+    border: 1px solid #262B36;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .stage img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  #board {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  #board.locked { cursor: not-allowed; }
+  .toolbar {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(15, 17, 21, 0.82);
+    border: 1px solid #262B36;
+    backdrop-filter: blur(6px);
+  }
+  .toolbar.disabled { opacity: 0.4; pointer-events: none; }
+  .swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+  }
+  .swatch.active { border-color: #FFFFFF; }
+  .toolbar .divider { width: 1px; height: 20px; background: #2E3442; }
+  .toolbar button.clear {
+    height: 28px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 8px;
+    background: #2E3442;
+    color: #F2F4F8;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .toolbar button.clear:active { background: #3A4152; }
+  .badge {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(232, 64, 38, 0.16);
+    border: 1px solid rgba(232, 64, 38, 0.5);
+    color: #FF7A66;
+    font-size: 12px;
+  }
+  .badge.hidden { display: none; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 72px;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(232, 64, 38, 0.92);
+    color: #fff;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 12px;
+    color: #8B93A6;
+    flex-wrap: wrap;
+  }
+  .meta b { color: #4D8DFF; font-weight: 600; }
+  .meta .status { display: inline-flex; align-items: center; gap: 6px; }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #5A6274;
+  }
+  .dot.connecting { background: #E8A23A; }
+  .dot.online { background: #34C77B; }
+  .dot.readonly { background: #E8A23A; }
+  .dot.offline { background: #8B93A6; }
+  .dot.error { background: #E84026; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hello AirBoard</h1>
+  <p>Phase 2 · 实时标注</p>
+</header>
+
+<div class="pair-bar hidden" id="pairBar">
+  <label for="codeInput">配对码</label>
+  <input id="codeInput" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 位数字" />
+  <button id="connectBtn" type="button">连接</button>
+</div>
+
+<main>
+  <div class="stage" id="stage">
+    <img id="view" alt="共享画面" />
+    <canvas id="board"></canvas>
+    <div class="badge hidden" id="readOnlyBadge">主机已关闭标注</div>
+    <div class="toolbar" id="toolbar">
+      <button class="swatch active" type="button" data-color="#FF3B30" style="background:#FF3B30"></button>
+      <button class="swatch" type="button" data-color="#4D8DFF" style="background:#4D8DFF"></button>
+      <button class="swatch" type="button" data-color="#34C77B" style="background:#34C77B"></button>
+      <div class="divider"></div>
+      <button class="clear" id="clearBtn" type="button">清空</button>
+    </div>
+  </div>
+
+  <div class="meta">
+    <span>帧率 <b id="fps">--</b></span>
+    <span class="status"><span class="dot" id="dot"></span><span id="status">未连接</span></span>
+    <span>画布 <b id="revLabel">0</b></span>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var REF_WIDTH = 1080;
+  var LINE_WIDTH = 4;
+  var SEND_INTERVAL_MS = 16;
+  var MAX_POINTS_PER_MSG = 32;
+  var RECONNECT_DELAY_MS = 2000;
+
+  var stage = document.getElementById('stage');
+  var view = document.getElementById('view');
+  var board = document.getElementById('board');
+  var ctx = board.getContext('2d');
+  var dot = document.getElementById('dot');
+  var statusLabel = document.getElementById('status');
+  var fpsLabel = document.getElementById('fps');
+  var revLabel = document.getElementById('revLabel');
+  var pairBar = document.getElementById('pairBar');
+  var codeInput = document.getElementById('codeInput');
+  var connectBtn = document.getElementById('connectBtn');
+  var toolbar = document.getElementById('toolbar');
+  var readOnlyBadge = document.getElementById('readOnlyBadge');
+  var clearBtn = document.getElementById('clearBtn');
+  var toast = document.getElementById('toast');
+
+  var color = '#FF3B30';
+  var socket = null;
+  var seq = 0;
+  var canDraw = true;
+  var rev = 0;
+  var pairCode = '';
+  var manualClose = false;
+  var reconnectTimer = null;
+  var activeStroke = null;
+  var pendingPoints = [];
+  var lastSendAt = 0;
+  var strokeCounter = 0;
+  var remoteStrokes = {};
+
+  function setStatus(text, state) {
+    statusLabel.textContent = text;
+    dot.className = 'dot ' + state;
+  }
+
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add('show');
+    setTimeout(function () { toast.classList.remove('show'); }, 1600);
+  }
+
+  function updateToolbar() {
+    toolbar.classList.toggle('disabled', !canDraw);
+    board.classList.toggle('locked', !canDraw);
+    readOnlyBadge.classList.toggle('hidden', canDraw);
+    if (!canDraw && activeStroke) {
+      finishStroke();
+    }
+  }
+
+  function isOpen() {
+    return socket !== null && socket.readyState === WebSocket.OPEN;
+  }
+
+  /* ---------- 画布布局（贴合画面内容区，去除黑边） ---------- */
+  var lastLayoutSignature = '';
+
+  function layout() {
+    var rect = stage.getBoundingClientRect();
+    var naturalWidth = view.naturalWidth || 16;
+    var naturalHeight = view.naturalHeight || 9;
+    var signature = naturalWidth + 'x' + naturalHeight + 'x' + Math.round(rect.width) + 'x' + Math.round(rect.height);
+    if (signature === lastLayoutSignature) {
+      return;
+    }
+    lastLayoutSignature = signature;
+    var scale = Math.min(rect.width / naturalWidth, rect.height / naturalHeight);
+    var width = Math.max(1, naturalWidth * scale);
+    var height = Math.max(1, naturalHeight * scale);
+    var left = (rect.width - width) / 2;
+    var top = (rect.height - height) / 2;
+    var dpr = window.devicePixelRatio || 1;
+    board.style.left = left + 'px';
+    board.style.top = top + 'px';
+    board.style.width = width + 'px';
+    board.style.height = height + 'px';
+    board.width = Math.round(width * dpr);
+    board.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  }
+
+  window.addEventListener('resize', layout);
+  view.addEventListener('load', layout);
+  layout();
+
+  function lineWidthPx() {
+    return Math.max(1, LINE_WIDTH * board.clientWidth / REF_WIDTH);
+  }
+
+  function strokePxWidth(refLineWidth) {
+    return Math.max(1, refLineWidth * board.clientWidth / REF_WIDTH);
+  }
+
+  function drawDot(point, strokeColor, widthPx) {
+    var w = board.clientWidth;
+    var h = board.clientHeight;
+    ctx.beginPath();
+    ctx.fillStyle = strokeColor;
+    ctx.arc(point.x * w, point.y * h, widthPx / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawSegment(from, to, strokeColor, widthPx) {
+    var w = board.clientWidth;
+    var h = board.clientHeight;
+    ctx.beginPath();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = widthPx;
+    ctx.moveTo(from.x * w, from.y * h);
+    ctx.lineTo(to.x * w, to.y * h);
+    ctx.stroke();
+  }
+
+  function clearBoard() {
+    ctx.clearRect(0, 0, board.clientWidth, board.clientHeight);
+    remoteStrokes = {};
+  }
+
+  /* ---------- 坐标与发送 ---------- */
+  function normalize(event) {
+    var rect = board.getBoundingClientRect();
+    var x = (event.clientX - rect.left) / rect.width;
+    var y = (event.clientY - rect.top) / rect.height;
+    return {
+      x: Math.min(1, Math.max(0, x)),
+      y: Math.min(1, Math.max(0, y))
+    };
+  }
+
+  function send(type, data) {
+    if (!isOpen()) {
+      return;
+    }
+    seq += 1;
+    socket.send(JSON.stringify({ v: 1, type: type, seq: seq, ts: Date.now(), data: data || {} }));
+  }
+
+  function flushPoints() {
+    if (pendingPoints.length === 0 || !activeStroke) {
+      return;
+    }
+    lastSendAt = Date.now();
+    while (pendingPoints.length > 0) {
+      var chunk = pendingPoints.splice(0, MAX_POINTS_PER_MSG);
+      send('draw_move', { strokeId: activeStroke.id, points: chunk });
+    }
+  }
+
+  function beginStroke(event) {
+    if (!canDraw || !isOpen()) {
+      return;
+    }
+    event.preventDefault();
+    try { board.setPointerCapture(event.pointerId); } catch (err) {}
+    strokeCounter += 1;
+    activeStroke = { id: 's-' + strokeCounter, last: normalize(event) };
+    pendingPoints = [];
+    send('draw_start', {
+      strokeId: activeStroke.id,
+      tool: 'pen',
+      color: color,
+      lineWidth: LINE_WIDTH,
+      refWidth: REF_WIDTH,
+      point: activeStroke.last,
+      pointerId: event.pointerId
+    });
+    drawDot(activeStroke.last, color, lineWidthPx());
+  }
+
+  function moveStroke(event) {
+    if (!activeStroke) {
+      return;
+    }
+    event.preventDefault();
+    var point = normalize(event);
+    drawSegment(activeStroke.last, point, color, lineWidthPx());
+    activeStroke.last = point;
+    pendingPoints.push(point);
+    if (Date.now() - lastSendAt >= SEND_INTERVAL_MS) {
+      flushPoints();
+    }
+  }
+
+  function finishStroke() {
+    if (!activeStroke) {
+      return;
+    }
+    flushPoints();
+    send('draw_end', { strokeId: activeStroke.id });
+    activeStroke = null;
+  }
+
+  board.addEventListener('pointerdown', beginStroke);
+  board.addEventListener('pointermove', moveStroke);
+  board.addEventListener('pointerup', finishStroke);
+  board.addEventListener('pointercancel', finishStroke);
+  board.addEventListener('pointerleave', function () { finishStroke(); });
+
+  /* ---------- 工具条 ---------- */
+  var swatches = toolbar.querySelectorAll('.swatch');
+  for (var i = 0; i < swatches.length; i++) {
+    swatches[i].addEventListener('click', function (event) {
+      color = event.currentTarget.getAttribute('data-color') || '#FF3B30';
+      for (var j = 0; j < swatches.length; j++) {
+        swatches[j].classList.remove('active');
+      }
+      event.currentTarget.classList.add('active');
+    });
+  }
+
+  clearBtn.addEventListener('click', function () {
+    if (!canDraw || !isOpen()) {
+      return;
+    }
+    send('clear_all', { scope: 'all' });
+    clearBoard();
+  });
+
+  /* ---------- WebSocket ---------- */
+  function handleMessage(raw) {
+    var message;
+    try {
+      message = JSON.parse(raw);
+    } catch (err) {
+      return;
+    }
+    if (!message || typeof message.type !== 'string') {
+      return;
+    }
+    var data = message.data || {};
+    if (message.type === 'hello') {
+      canDraw = data.canDraw !== false;
+      if (typeof data.rev === 'number') {
+        rev = data.rev;
+        revLabel.textContent = String(rev);
+      }
+      setStatus(canDraw ? '已连接' : '已连接 · 只读', canDraw ? 'online' : 'readonly');
+      updateToolbar();
+      return;
+    }
+    if (message.type === 'permission_update') {
+      canDraw = data.canDraw === true;
+      setStatus(canDraw ? '已连接' : '已连接 · 只读', canDraw ? 'online' : 'readonly');
+      updateToolbar();
+      return;
+    }
+    if (message.type === 'clear_ack') {
+      if (typeof data.rev === 'number') {
+        rev = data.rev;
+        revLabel.textContent = String(rev);
+      }
+      clearBoard();
+      return;
+    }
+    if (message.type === 'error') {
+      showToast(data.message || data.code || '操作失败');
+      return;
+    }
+    if (message.type === 'draw_relay') {
+      handleRelay(data);
+    }
+  }
+
+  function relayKey(data) {
+    return String(data.from || '') + ':' + String(data.strokeId || '');
+  }
+
+  function handleRelay(data) {
+    var key = relayKey(data);
+    if (data.origin === 'draw_start') {
+      var start = data.point || { x: 0, y: 0 };
+      remoteStrokes[key] = { last: start, color: data.color || '#FF3B30', lineWidth: data.lineWidth || LINE_WIDTH };
+      drawDot(start, remoteStrokes[key].color, strokePxWidth(remoteStrokes[key].lineWidth));
+      return;
+    }
+    if (data.origin === 'draw_move') {
+      var stroke = remoteStrokes[key];
+      if (!stroke) {
+        return;
+      }
+      var points = data.points || [];
+      for (var k = 0; k < points.length; k++) {
+        drawSegment(stroke.last, points[k], stroke.color, strokePxWidth(stroke.lineWidth));
+        stroke.last = points[k];
+      }
+      return;
+    }
+    if (data.origin === 'draw_end') {
+      delete remoteStrokes[key];
+      return;
+    }
+    if (data.origin === 'clear_all') {
+      clearBoard();
+    }
+  }
+
+  function wsUrl(code) {
+    var protocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    return protocol + location.host + '/ws?code=' + encodeURIComponent(code);
+  }
+
+  function connectWith(code) {
+    if (!code) {
+      pairBar.classList.remove('hidden');
+      setStatus('请输入配对码', 'offline');
+      return;
+    }
+    pairCode = code;
+    manualClose = false;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (socket) {
+      try { socket.close(); } catch (err) {}
+      socket = null;
+    }
+    setStatus('连接中…', 'connecting');
+    var ws;
+    try {
+      ws = new WebSocket(wsUrl(code));
+    } catch (err) {
+      setStatus('连接失败', 'error');
+      pairBar.classList.remove('hidden');
+      return;
+    }
+    socket = ws;
+    var openedAt = 0;
+    ws.onopen = function () {
+      openedAt = Date.now();
+      setStatus('已连接', 'online');
+      pairBar.classList.add('hidden');
+      try { sessionStorage.setItem('airboard-code', code); } catch (err) {}
+    };
+    ws.onmessage = function (event) { handleMessage(event.data); };
+    ws.onerror = function () {};
+    ws.onclose = function () {
+      if (socket === ws) {
+        socket = null;
+      }
+      if (manualClose) {
+        return;
+      }
+      var quickFail = openedAt === 0 || (Date.now() - openedAt < 1200);
+      if (quickFail) {
+        setStatus('配对码无效或已失效', 'error');
+        pairBar.classList.remove('hidden');
+        codeInput.focus();
+        return;
+      }
+      setStatus('连接已断开，正在重连…', 'offline');
+      reconnectTimer = setTimeout(function () {
+        if (pairCode) {
+          connectWith(pairCode);
+        }
+      }, RECONNECT_DELAY_MS);
+    };
+  }
+
+  connectBtn.addEventListener('click', function () {
+    var code = (codeInput.value || '').replace(/[^0-9]/g, '').slice(0, 6);
+    codeInput.value = code;
+    connectWith(code);
+  });
+
+  codeInput.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      connectBtn.click();
+    }
+  });
+
+  /* ---------- 画面帧轮询 ---------- */
+  var frames = 0;
+  var windowStart = Date.now();
+  view.onload = function () {
+    frames += 1;
+  };
+  view.onerror = function () {
+    setStatus(isOpen() ? '等待画面…' : statusLabel.textContent, isOpen() ? 'online' : 'offline');
+  };
+
+  function pullFrame() {
+    view.src = '/frame.jpg?t=' + Date.now();
+  }
+
+  setInterval(pullFrame, 300);
+  setInterval(function () {
+    var now = Date.now();
+    var elapsed = (now - windowStart) / 1000;
+    fpsLabel.textContent = (elapsed > 0 ? frames / elapsed : 0).toFixed(1) + ' fps';
+    frames = 0;
+    windowStart = now;
+  }, 1000);
+  pullFrame();
+
+  /* ---------- 启动：优先 URL 配对码，其次上次会话 ---------- */
+  var params = new URLSearchParams(location.search);
+  var initialCode = params.get('code');
+  if (!initialCode) {
+    try { initialCode = sessionStorage.getItem('airboard-code'); } catch (err) {}
+  }
+  if (initialCode) {
+    codeInput.value = initialCode;
+    connectWith(initialCode);
+  } else {
+    pairBar.classList.remove('hidden');
+    setStatus('未连接', 'offline');
+  }
+  updateToolbar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "libairboard_capture.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "AirBoard screen capture native module"
+}

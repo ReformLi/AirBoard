@@ -1,0 +1,104 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "AirBoard"
+    },
+    {
+      "name": "app_title",
+      "value": "AirBoard 隔空画板"
+    },
+    {
+      "name": "app_subtitle",
+      "value": "免安装的局域网投屏与实时涂鸦协作工具"
+    },
+    {
+      "name": "address_label",
+      "value": "局域网访问地址"
+    },
+    {
+      "name": "address_placeholder",
+      "value": "正在获取本机地址…"
+    },
+    {
+      "name": "address_copy",
+      "value": "复制地址"
+    },
+    {
+      "name": "address_copied",
+      "value": "地址已复制"
+    },
+    {
+      "name": "button_start",
+      "value": "开始共享"
+    },
+    {
+      "name": "button_stop",
+      "value": "停止共享"
+    },
+    {
+      "name": "status_idle",
+      "value": "未开始共享"
+    },
+    {
+      "name": "status_running",
+      "value": "共享中"
+    },
+    {
+      "name": "status_starting",
+      "value": "正在启动服务…"
+    },
+    {
+      "name": "status_stopped",
+      "value": "已停止共享"
+    },
+    {
+      "name": "status_frames",
+      "value": "已推送画面帧"
+    },
+    {
+      "name": "status_no_network",
+      "value": "未连接局域网，请先连接 Wi-Fi"
+    },
+    {
+      "name": "hint_browser",
+      "value": "在浏览器中输入上方地址即可观看画面"
+    },
+    {
+      "name": "pair_code_label",
+      "value": "配对码"
+    },
+    {
+      "name": "allow_draw_label",
+      "value": "允许浏览器标注"
+    },
+    {
+      "name": "status_error_network",
+      "value": "未连接局域网，请先连接 Wi-Fi 后重试"
+    },
+    {
+      "name": "status_error_server",
+      "value": "服务启动失败，请重试"
+    },
+    {
+      "name": "status_error_source",
+      "value": "画面源不可用"
+    },
+    {
+      "name": "frames_label",
+      "value": "已推送"
+    },
+    {
+      "name": "frames_unit",
+      "value": "帧"
+    }
+  ]
+}
