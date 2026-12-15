@@ -117,6 +117,7 @@ Phase 2 将新增 **WebSocket 标注协议**（`/ws`，JSON 文本帧），定�
 | [PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md) | 项目结构规范：网络服务、UI、工具类、跨平台适配层分别放在哪里 |
 | [PROTOCOL.md](./PROTOCOL.md) | 通信协议：HTTP 接口 + WebSocket 标注 JSON 格式（含字段表与示例） |
 | [UI_DESIGN.md](./UI_DESIGN.md) | UI 设计规范：色彩、字体、间距、组件与页面布局基线 |
+| [DEVICE_TEST_CHECKLIST.md](./DEVICE_TEST_CHECKLIST.md) | AVScreenCapture 真机/云真机验证清单与 `.hap` 打包路径 |
 
 ## 7. 开发期校验
 
@@ -126,7 +127,7 @@ Phase 2 将新增 **WebSocket 标注协议**（`/ws`，JSON 文本帧），定�
 node tools/relay-regression.js --host 127.0.0.1 --port 18080 --code <配对码>
 ```
 
-脚本会建立多个 WebSocket 客户端，覆盖 29 项断言：握手与 `clientId`、pen / rect / arrow 回放、双向互看、按 `strokeId` 撤销、`clear_ack` 修订号递增、发送方不回显，以及新观众 `state_snapshot`（有效笔画全量、`lineWidth` 与采样点保留、形状仅首尾两点、撤销后加入不含撤销笔画、快照后继续接收增量）。端口为设备 8080 经 `hdc fport` 映射后的本地端口，配对码在 App 首页查看。
+脚本会建立多个 WebSocket 客户端，覆盖 50 项断言：握手与 `clientId`、pen / rect / arrow 回放、双向互看、按 `strokeId` 撤销、`clear_ack` 修订号递增、发送方不回显，新观众 `state_snapshot`（有效笔画全量、`lineWidth` 与采样点保留、形状仅首尾两点、撤销后加入不含撤销笔画、快照后继续接收增量），以及边界回归：快照/增量竞态（连画同时加入不丢不重）、橡皮擦跨端/撤销/快照顺序一致、断线重连不重复不丢失、126/127 扩展长度（中等与 >64KB 大快照）。端口为设备 8080 经 `hdc fport` 映射后的本地端口，配对码在 App 首页查看。
 
 ## 8. 附录
 

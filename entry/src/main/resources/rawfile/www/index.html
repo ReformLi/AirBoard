@@ -286,6 +286,7 @@
   var manualClose = false;
   var reconnectTimer = null;
   var activeStroke = null;
+  var strokes = [];
   var localStrokes = [];
   var remoteStrokes = {};
   var myId = '';
@@ -412,20 +413,27 @@
   function renderAll() {
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, board.clientWidth, board.clientHeight);
-    for (var i = 0; i < localStrokes.length; i++) {
-      paintStroke(localStrokes[i]);
+    for (var i = 0; i < strokes.length; i++) {
+      paintStroke(strokes[i]);
     }
     if (activeStroke) {
       paintStroke(activeStroke);
     }
-    var keys = Object.keys(remoteStrokes);
-    for (var k = 0; k < keys.length; k++) {
-      paintStroke(remoteStrokes[keys[k]]);
-    }
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  function removeStroke(entry) {
+    if (!entry) {
+      return;
+    }
+    var index = strokes.indexOf(entry);
+    if (index >= 0) {
+      strokes.splice(index, 1);
+    }
+  }
+
   function clearBoard() {
+    strokes = [];
     localStrokes = [];
     remoteStrokes = {};
     activeStroke = null;
@@ -526,6 +534,7 @@
     flushPoints();
     send('draw_end', { strokeId: activeStroke.id });
     localStrokes.push(activeStroke);
+    strokes.push(activeStroke);
     activeStroke = null;
     renderAll();
   }
@@ -574,7 +583,7 @@
     if (!canDraw || !isOpen() || localStrokes.length === 0) {
       return;
     }
-    localStrokes.pop();
+    removeStroke(localStrokes.pop());
     send('undo', {});
     renderAll();
   });
@@ -658,8 +667,10 @@
         points: snapshotStroke.points.slice()
       };
       if (myId.length > 0 && snapshotStroke.from === myId) {
+        strokes.push(snapshotEntry);
         localStrokes.push(snapshotEntry);
       } else {
+        strokes.push(snapshotEntry);
         remoteStrokes[String(snapshotStroke.from || '') + ':' + String(snapshotStroke.strokeId)] = snapshotEntry;
       }
     }
@@ -685,6 +696,7 @@
         refWidth: data.refWidth || REF_WIDTH,
         points: [data.point || { x: 0, y: 0 }]
       };
+      strokes.push(remoteStrokes[key]);
       renderAll();
       return;
     }
@@ -710,6 +722,10 @@
       return;
     }
     if (data.origin === 'undo') {
+      var removedStroke = remoteStrokes[key];
+      if (removedStroke) {
+        removeStroke(removedStroke);
+      }
       delete remoteStrokes[key];
       renderAll();
       return;
