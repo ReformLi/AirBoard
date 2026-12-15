@@ -37,6 +37,22 @@
       "value": "地址已复制"
     },
     {
+      "name": "view_url",
+      "value": "网址"
+    },
+    {
+      "name": "view_qr",
+      "value": "二维码"
+    },
+    {
+      "name": "hint_scan",
+      "value": "用手机扫一扫，直接打开画板"
+    },
+    {
+      "name": "qr_failed",
+      "value": "二维码暂不可用，请用网址访问"
+    },
+    {
       "name": "button_start",
       "value": "开始共享"
     },

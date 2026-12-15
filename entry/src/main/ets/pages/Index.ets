@@ -1,5 +1,6 @@
 import { pasteboard } from '@kit.BasicServicesKit';
 import { AirBoardLogger } from '../common/Logger';
+import { AirBoardQrEncoder, AirBoardQrResult } from '../common/QrEncoder';
 import { AirBoardErrorCode, AirBoardShareSession, AirBoardStateSnapshot } from '../service/ShareSessionService';
 import { AirBoardDrawPoint, AirBoardStroke } from '../protocol/DrawProtocol';
 
@@ -13,6 +14,12 @@ struct Index {
   @State private pairCode: string = '';
   @State private drawAllowed: boolean = true;
   @State private errorCode: AirBoardErrorCode = AirBoardErrorCode.NONE;
+  @State private showQr: boolean = false;
+  @State private qrModules: boolean[][] = [];
+  private qrContent: string = '';
+  private qrCanvasReady: boolean = false;
+  private qrCanvasContext: CanvasRenderingContext2D =
+    new CanvasRenderingContext2D(new RenderingContextSettings(true));
   private session: AirBoardShareSession = AirBoardShareSession.getInstance();
   private canvasContext: CanvasRenderingContext2D =
     new CanvasRenderingContext2D(new RenderingContextSettings(true));
@@ -31,6 +38,7 @@ struct Index {
       this.pairCode = snapshot.pairCode;
       this.drawAllowed = snapshot.drawAllowed;
       this.errorCode = snapshot.errorCode;
+      this.syncQrState();
     });
     this.session.getAnnotationStore().setListener(() => {
       this.redraw();
@@ -60,27 +68,100 @@ struct Index {
       .width('100%')
 
       Column({ space: 10 }) {
-        Text($r('app.string.address_label'))
-          .fontSize(13)
-          .fontColor('#6B7385')
         Row() {
-          Text(this.addressText())
-            .fontSize(20)
-            .fontWeight(FontWeight.Medium)
-            .fontColor('#1F6FEB')
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-          Text($r('app.string.address_copy'))
+          Text($r('app.string.address_label'))
             .fontSize(13)
-            .fontColor(this.displayAddress.length > 0 ? '#1F6FEB' : '#B4BAC6')
-            .visibility(this.displayAddress.length > 0 ? Visibility.Visible : Visibility.None)
-            .onClick(() => {
-              this.copyAddress();
-            })
+            .fontColor('#6B7385')
+          Blank()
+          if (this.running) {
+            Row() {
+              Text($r('app.string.view_url'))
+                .fontSize(12)
+                .fontColor(!this.showQr ? '#FFFFFF' : '#6B7385')
+                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                .borderRadius(6)
+                .backgroundColor(!this.showQr ? '#1F6FEB' : '#00000000')
+                .onClick(() => {
+                  this.showQr = false;
+                })
+              Text($r('app.string.view_qr'))
+                .fontSize(12)
+                .fontColor(this.showQr ? '#FFFFFF' : '#6B7385')
+                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                .borderRadius(6)
+                .backgroundColor(this.showQr ? '#1F6FEB' : '#00000000')
+                .onClick(() => {
+                  this.enterQrMode();
+                })
+            }
+            .padding(2)
+            .borderRadius(8)
+            .backgroundColor('#F0F2F5')
+          }
         }
         .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(VerticalAlign.Center)
+
+        if (this.running) {
+          Stack() {
+            if (this.showQr) {
+              if (this.qrModules.length > 0) {
+                Canvas(this.qrCanvasContext)
+                  .width(160)
+                  .height(160)
+                  .onReady(() => {
+                    this.qrCanvasReady = true;
+                    this.drawQr();
+                  })
+              } else {
+                Text($r('app.string.qr_failed'))
+                  .fontSize(13)
+                  .fontColor('#8A92A3')
+              }
+            } else {
+              Row() {
+                Text(this.addressText())
+                  .fontSize(20)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor('#1F6FEB')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
+                Text($r('app.string.address_copy'))
+                  .fontSize(13)
+                  .fontColor('#1F6FEB')
+                  .onClick(() => {
+                    this.copyAddress();
+                  })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+            }
+          }
+          .width('100%')
+          .height(176)
+          .alignContent(Alignment.Center)
+        } else {
+          Row() {
+            Text(this.addressText())
+              .fontSize(20)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#1F6FEB')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+            Text($r('app.string.address_copy'))
+              .fontSize(13)
+              .fontColor(this.displayAddress.length > 0 ? '#1F6FEB' : '#B4BAC6')
+              .visibility(this.displayAddress.length > 0 ? Visibility.Visible : Visibility.None)
+              .onClick(() => {
+                this.copyAddress();
+              })
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+        }
+
         Row() {
           Text($r('app.string.pair_code_label'))
             .fontSize(13)
@@ -93,7 +174,7 @@ struct Index {
         }
         .width('100%')
         .justifyContent(FlexAlign.SpaceBetween)
-        Text($r('app.string.hint_browser'))
+        Text(this.hintText())
           .fontSize(12)
           .fontColor('#8A92A3')
       }
@@ -181,6 +262,7 @@ struct Index {
     this.pairCode = snapshot.pairCode;
     this.drawAllowed = snapshot.drawAllowed;
     this.errorCode = snapshot.errorCode;
+    this.syncQrState();
   }
 
   private toggleSharing(): void {
@@ -197,6 +279,62 @@ struct Index {
 
   private pairCodeText(): string {
     return this.pairCode.length > 0 ? this.pairCode : '------';
+  }
+
+  private hintText(): Resource {
+    return this.running && this.showQr ? $r('app.string.hint_scan') : $r('app.string.hint_browser');
+  }
+
+  private enterQrMode(): void {
+    this.showQr = true;
+  }
+
+  private syncQrState(): void {
+    if (!this.running || this.displayAddress.length === 0 || this.pairCode.length === 0) {
+      this.showQr = false;
+      if (this.qrContent.length > 0) {
+        this.qrContent = '';
+        this.qrModules = [];
+      }
+      return;
+    }
+    const content: string = `${this.displayAddress}/?code=${this.pairCode}`;
+    if (content === this.qrContent) {
+      return;
+    }
+    this.qrContent = content;
+    const result: AirBoardQrResult = AirBoardQrEncoder.encode(content);
+    this.qrModules = result.modules;
+    this.drawQr();
+  }
+
+  private drawQr(): void {
+    if (!this.qrCanvasReady || this.qrModules.length === 0) {
+      return;
+    }
+    const context: CanvasRenderingContext2D = this.qrCanvasContext;
+    const width: number = context.width;
+    const height: number = context.height;
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    const count: number = this.qrModules.length;
+    const quiet: number = 4;
+    const total: number = count + quiet * 2;
+    const moduleSize: number = Math.floor(Math.min(width, height) / total);
+    const offsetX: number = (width - moduleSize * total) / 2;
+    const offsetY: number = (height - moduleSize * total) / 2;
+    context.fillStyle = '#FFFFFF';
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = '#000000';
+    for (let row = 0; row < count; row++) {
+      for (let col = 0; col < count; col++) {
+        if (this.qrModules[row][col]) {
+          context.fillRect(offsetX + (col + quiet) * moduleSize, offsetY + (row + quiet) * moduleSize,
+            moduleSize, moduleSize);
+        }
+      }
+    }
   }
 
   private redraw(): void {

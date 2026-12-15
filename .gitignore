@@ -70,6 +70,9 @@ signingConfigs/
 key.properties
 secrets.properties
 
+# DevEco 自动签名生成的本地材料目录
+/material/
+
 # =========================================================
 # ArkUI-X / Android / Gradle（后续跨端预留）
 # =========================================================
