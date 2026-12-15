@@ -210,6 +210,29 @@ export class AirBoardShareSession implements AirBoardFrameProvider, AirBoardWsSe
     return this.annotations;
   }
 
+  buildStateSnapshot(): string {
+    const strokes: AirBoardStroke[] = this.annotations.getStrokes();
+    let items: string = '';
+    for (let i = 0; i < strokes.length; i++) {
+      const stroke: AirBoardStroke = strokes[i];
+      if (i > 0) {
+        items += ',';
+      }
+      let pointText: string = '';
+      for (let p = 0; p < stroke.points.length; p++) {
+        if (p > 0) {
+          pointText += ',';
+        }
+        pointText += `{"x":${stroke.points[p].x},"y":${stroke.points[p].y}}`;
+      }
+      items += `{"strokeId":"${stroke.id}","from":"${stroke.from}","tool":"${stroke.tool}",` +
+        `"color":"${stroke.color}","lineWidth":${stroke.lineWidth},"refWidth":${stroke.refWidth},` +
+        `"points":[${pointText}]}`;
+    }
+    return `{"v":1,"type":"state_snapshot","seq":0,"ts":${Date.now()},"data":{` +
+      `"rev":${this.annotations.getRevision()},"strokes":[${items}]}}`;
+  }
+
   setDrawAllowed(allowed: boolean): void {
     if (this.drawAllowed === allowed) {
       return;

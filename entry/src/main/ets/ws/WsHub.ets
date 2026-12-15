@@ -91,7 +91,12 @@ export class AirBoardWsHub implements AirBoardUpgradeHandler, AirBoardWsConnecti
     connection.send({ data: handshakeBuffer })
       .then(() => {
         AirBoardLogger.info(`ws client connected: ${session.id}`);
-        session.sendText(this.buildHelloPayload());
+        session.sendText(this.buildHelloPayload(session.id));
+        const info: AirBoardWsSessionInfo | null = this.sessionInfo;
+        if (info !== null) {
+          session.sendText(info.buildStateSnapshot());
+        }
+        session.ready = true;
         if (remainder.length > 0) {
           session.feed(remainder);
         }
@@ -112,13 +117,16 @@ export class AirBoardWsHub implements AirBoardUpgradeHandler, AirBoardWsConnecti
 
   broadcastText(text: string): void {
     for (const connection of this.connections) {
+      if (!connection.ready) {
+        continue;
+      }
       connection.sendText(text);
     }
   }
 
   broadcastTextExcept(text: string, excluded: AirBoardWsConnection): void {
     for (const connection of this.connections) {
-      if (connection !== excluded) {
+      if (connection !== excluded && connection.ready) {
         connection.sendText(text);
       }
     }
@@ -186,13 +194,14 @@ export class AirBoardWsHub implements AirBoardUpgradeHandler, AirBoardWsConnecti
     connection.sendText(payload);
   }
 
-  private buildHelloPayload(): string {
+  private buildHelloPayload(clientId: string): string {
     const info: AirBoardWsSessionInfo | null = this.sessionInfo;
     const sessionId: string = info === null ? '' : info.getSessionId();
     const canDraw: boolean = info === null ? true : info.isDrawAllowed();
     const rev: number = info === null ? 0 : info.getCanvasRevision();
     return `{"v":1,"type":"hello","seq":${WS_HELLO_SEQ},"ts":${Date.now()},` +
-      `"data":{"sessionId":"${sessionId}","canDraw":${canDraw},"rev":${rev},"frameUrl":"/frame.jpg"}}`;
+      `"data":{"sessionId":"${sessionId}","clientId":"${clientId}","canDraw":${canDraw},` +
+      `"rev":${rev},"frameUrl":"/frame.jpg"}}`;
   }
 
   private buildAcceptKey(clientKey: string): string {

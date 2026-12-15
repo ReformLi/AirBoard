@@ -10,7 +10,7 @@
  *  4. B 反向画箭头，A 收到回放（双向互看）
  *  5. B 按 strokeId 撤销，A 收到 undo
  *  6. A 清空，A/B 都收到 clear_ack 且 rev 递增
- *  7. 发送方不接收自己的 draw_relay（服务端不回显）
+ *  7. 发送方不接收自己的 draw_relay（服务端不回显）\n *  8. 新观众 state_snapshot：包含全部有效笔画、保留 lineWidth 与采样点、形状仅首尾两点\n *  9. 撤销后加入的新客户端，快照不含已撤销笔画，并继续正常接收增量
  *
  * 用法：
  *   node tools/relay-regression.js --host 127.0.0.1 --port 18080 --code 123456
@@ -394,6 +394,85 @@ async function main() {
     console.log(`\n[8] 发送方不回显`);
     check(countOwnRelays(a, undoA.data.from) === 0, 'A 未收到自己笔画的 draw_relay');
     check(countOwnRelays(b, backStart.data.from) === 0, 'B 未收到自己笔画的 draw_relay');
+
+    const b2 = new WsClient(args.host, args.port, args.code, 'B2');
+    const c = new WsClient(args.host, args.port, args.code, 'C');
+    try {
+      console.log(`\n[9] 新观众全量快照：先画 3 条再让 B2 中途加入`);
+      a.send('clear_all', { scope: 'all' });
+      await a.waitFor((message) => message.type === 'clear_ack', 'clear_ack(A) before snapshot', timeout);
+      await b.waitFor((message) => message.type === 'clear_ack', 'clear_ack(B) before snapshot', timeout);
+
+      a.send('draw_start', {
+        strokeId: 'snap-pen', tool: 'pen', color: '#4D8DFF', lineWidth: 8,
+        refWidth: 1080, point: { x: 0.10, y: 0.10 }
+      });
+      a.send('draw_move', { strokeId: 'snap-pen', points: [{ x: 0.20, y: 0.20 }, { x: 0.30, y: 0.25 }] });
+      a.send('draw_end', { strokeId: 'snap-pen' });
+      a.send('draw_start', {
+        strokeId: 'snap-rect', tool: 'rect', color: '#34C77B', lineWidth: 2,
+        refWidth: 1080, point: { x: 0.40, y: 0.40 }
+      });
+      a.send('draw_move', { strokeId: 'snap-rect', points: [{ x: 0.60, y: 0.70 }] });
+      a.send('draw_end', { strokeId: 'snap-rect' });
+      a.send('draw_start', {
+        strokeId: 'snap-arrow', tool: 'arrow', color: '#FF3B30', lineWidth: 4,
+        refWidth: 1080, point: { x: 0.70, y: 0.20 }
+      });
+      a.send('draw_move', { strokeId: 'snap-arrow', points: [{ x: 0.90, y: 0.50 }] });
+      a.send('draw_end', { strokeId: 'snap-arrow' });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      await b2.open();
+      const helloB2 = await b2.waitFor((message) => message.type === 'hello', 'hello(B2)', timeout);
+      check(typeof helloB2.data.clientId === 'string' && helloB2.data.clientId.length > 0,
+        'hello 携带 clientId');
+      const snapB = await b2.waitFor((message) => message.type === 'state_snapshot', 'snapshot(B2)', timeout);
+      check(snapB.data.strokes.length === 3, 'B2 快照包含 3 条有效笔画');
+      const snapIds = snapB.data.strokes.map((stroke) => stroke.strokeId);
+      check(snapIds.indexOf('snap-pen') >= 0 && snapIds.indexOf('snap-rect') >= 0 &&
+        snapIds.indexOf('snap-arrow') >= 0, '快照包含 pen / rect / arrow');
+      const snapPen = snapB.data.strokes.filter((stroke) => stroke.strokeId === 'snap-pen')[0];
+      check(snapPen.lineWidth === 8 && snapPen.points.length === 3,
+        '快照保留粗线 lineWidth=8 与全部采样点');
+      const snapRect = snapB.data.strokes.filter((stroke) => stroke.strokeId === 'snap-rect')[0];
+      check(snapRect.tool === 'rect' && snapRect.points.length === 2,
+        '形状快照只保留首尾两点');
+      check(snapB.data.rev === helloB2.data.rev, '快照 rev 与 hello 一致');
+
+      console.log(`\n[10] A 撤销后 C 加入 -> 快照不含已撤销笔画`);
+      a.send('undo', {});
+      const undoSnap = await b2.waitFor((message) => relayOf(message, 'undo'), 'undo relay(B2)', timeout);
+      check(undoSnap.data.strokeId === 'snap-arrow', 'B2 收到撤销箭头回放');
+
+      await c.open();
+      const helloC = await c.waitFor((message) => message.type === 'hello', 'hello(C)', timeout);
+      const snapC = await c.waitFor((message) => message.type === 'state_snapshot', 'snapshot(C)', timeout);
+      check(snapC.data.strokes.length === 2, 'C 快照只剩 2 条笔画');
+      check(!snapC.data.strokes.some((stroke) => stroke.strokeId === 'snap-arrow'),
+        'C 快照不包含已撤销的箭头');
+      check(snapC.data.rev === snapB.data.rev, '撤销不改变 rev，快照 rev 保持一致');
+
+      console.log(`\n[11] 新客户端继续接收增量`);
+      a.send('draw_start', {
+        strokeId: 'snap-late', tool: 'pen', color: '#FF3B30', lineWidth: 2,
+        refWidth: 1080, point: { x: 0.15, y: 0.85 }
+      });
+      const lateStart = await c.waitFor((message) => relayOf(message, 'draw_start'), 'late relay(C)', timeout);
+      check(lateStart.data.strokeId === 'snap-late' && lateStart.data.from === undoSnap.data.from,
+        'C 快照后继续收到增量 draw_relay');
+      a.send('draw_move', { strokeId: 'snap-late', points: [{ x: 0.25, y: 0.80 }] });
+      await c.waitFor((message) => relayOf(message, 'draw_move'), 'late move(C)', timeout);
+      a.send('draw_end', { strokeId: 'snap-late' });
+      await c.waitFor((message) => relayOf(message, 'draw_end'), 'late end(C)', timeout);
+      check(helloC.data.clientId !== helloB2.data.clientId, '不同连接分配不同 clientId');
+
+      a.send('clear_all', { scope: 'all' });
+      await a.waitFor((message) => message.type === 'clear_ack', 'final clear', timeout);
+    } finally {
+      b2.close();
+      c.close();
+    }
 
     console.log(`\nALL PASS (${passed} checks)`);
   } finally {

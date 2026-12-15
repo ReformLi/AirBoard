@@ -24,6 +24,8 @@ export interface AirBoardWsSessionInfo {
   isDrawAllowed(): boolean;
 
   getCanvasRevision(): number;
+
+  buildStateSnapshot(): string;
 }
 
 export class AirBoardUpgradeResult {

@@ -249,6 +249,7 @@ Sec-WebSocket-Version: 13
   "v": 1, "type": "hello", "seq": 1, "ts": 1765680000100,
   "data": {
     "sessionId": "ab12cd34",
+    "clientId": "client-2",
     "canDraw": true,
     "rev": 0,
     "frameUrl": "/frame.jpg"
@@ -259,11 +260,48 @@ Sec-WebSocket-Version: 13
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `sessionId` | string | 本次共享周期标识 |
+| `clientId` | string | 服务端为本连接分配的 id，与 `draw_relay.from` 对应；客户端据它区分「自己画的笔画」与「他人笔画」 |
 | `canDraw` | boolean | 当前是否允许浏览器标注 |
 | `rev` | number | 画布修订号，清空时递增，用于客户端判断是否需要重置画布 |
 | `frameUrl` | string | 画面帧地址（Phase 3 可替换为 WebRTC 信令地址） |
 
-#### 3.5.2 标注权限变更 `permission_update`
+`hello` 之后服务端**立即**下发 `state_snapshot`（见 3.5.2），用于新观众同步已有画布。
+
+#### 3.5.2 画布全量快照 `state_snapshot`
+
+新连接鉴权通过后，服务端在 `hello` 之后立即下发一次；内容为当前**有效**笔画（已撤销的不在其中）：
+
+```json
+{
+  "v": 1, "type": "state_snapshot", "seq": 0, "ts": 1765680000500,
+  "data": {
+    "rev": 3,
+    "strokes": [
+      {
+        "strokeId": "s-1",
+        "from": "client-2",
+        "tool": "rect",
+        "color": "#4D8DFF",
+        "lineWidth": 4,
+        "refWidth": 1080,
+        "points": [ { "x": 0.2, "y": 0.3 }, { "x": 0.55, "y": 0.65 } ]
+      }
+    ]
+  }
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `rev` | number | 快照对应的画布修订号，客户端应以其覆盖本地 `rev` |
+| `strokes` | array | 有效笔画数组，字段与 `draw_start` 一致，额外带 `from`（归属客户端）；连续笔画含全部采样点，形状笔画只含首尾两点 |
+
+* 客户端收到后先**清空本地画布**，再按数组顺序重放，然后继续处理增量 `draw_relay`。
+* 归属自己（`from === clientId`）的笔画应归入本地笔画栈，「撤销」才能继续正确指向它们；其余放入远端笔画表，按 `from:strokeId` 索引以支持 `undo` 回放。
+* 顺序保证：服务端在同一同步段内依次发送 `hello`、`state_snapshot`，并将该连接标记为就绪；就绪前的增量广播不会发给它，因此快照之后到达的 `draw_relay` 一定是快照之后的增量，不会漏画或重复画。
+* 快照可能超过 64 KB（大量连续笔画），帧编码自动使用 126/127 扩展长度；客户端按完整帧解析即可。
+
+#### 3.5.3 标注权限变更 `permission_update`
 
 ```json
 { "v": 1, "type": "permission_update", "seq": 2, "ts": 1765680002000, "data": { "canDraw": false } }
@@ -273,7 +311,7 @@ Sec-WebSocket-Version: 13
 | --- | --- | --- |
 | `canDraw` | boolean | `false` 时浏览器应禁用画笔工具栏并提示只读 |
 
-#### 3.5.3 清空确认 `clear_ack`
+#### 3.5.4 清空确认 `clear_ack`
 
 ```json
 { "v": 1, "type": "clear_ack", "seq": 3, "ts": 1765680003000, "data": { "rev": 1 } }
@@ -283,7 +321,7 @@ Sec-WebSocket-Version: 13
 | --- | --- | --- |
 | `rev` | number | 清空后的画布修订号 |
 
-#### 3.5.4 远程描边回放 `draw_relay`
+#### 3.5.5 远程描边回放 `draw_relay`
 
 多浏览器同时连接时，App 将某浏览器的笔画转发给其他浏览器（发送者自己不再接收）：
 
@@ -306,7 +344,7 @@ Sec-WebSocket-Version: 13
 | `strokeId` | string | 笔画标识（`clear_all` 时缺省） |
 | 其他字段 | — | 与对应 `origin` 消息的 `data` 字段一致（`draw_start` 会带 `tool`/`color`/`lineWidth`/`refWidth`/`point`）；`undo` 只带 `from` 与 `strokeId`，接收方按 `from:strokeId` 删除本地笔画 |
 
-#### 3.5.5 错误 `error`
+#### 3.5.6 错误 `error`
 
 ```json
 {
@@ -324,7 +362,7 @@ Sec-WebSocket-Version: 13
 | `TOO_LARGE` | 单条消息超过 64 KB | 降低批量点数后重试 |
 | `RATE_LIMITED` | 消息频率过高 | 增大节流间隔 |
 
-#### 3.5.6 心跳 `ping`
+#### 3.5.7 心跳 `ping`
 
 ```json
 { "v": 1, "type": "ping", "seq": 0, "ts": 1765680005000, "data": {} }

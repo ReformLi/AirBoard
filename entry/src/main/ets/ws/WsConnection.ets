@@ -26,6 +26,7 @@ export interface AirBoardWsConnectionListener {
 
 export class AirBoardWsConnection {
   readonly id: string;
+  ready: boolean = false;
   private connection: socket.TCPSocketConnection;
   private listener: AirBoardWsConnectionListener | null = null;
   private buffer: Uint8Array = new Uint8Array(0);

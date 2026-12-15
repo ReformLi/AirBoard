@@ -125,6 +125,20 @@
   }
   .tool:active { background: #2E3442; }
   .tool.active { background: #1F6FEB; color: #FFFFFF; }
+  .wbtn {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 8px;
+    background: #232833;
+    color: #C9D1DE;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .wbtn:active { background: #2E3442; }
+  .wbtn.active { background: #1F6FEB; color: #FFFFFF; }
   .swatch {
     width: 24px;
     height: 24px;
@@ -218,6 +232,10 @@
       <button class="swatch" type="button" data-color="#4D8DFF" style="background:#4D8DFF"></button>
       <button class="swatch" type="button" data-color="#34C77B" style="background:#34C77B"></button>
       <div class="divider"></div>
+      <button class="wbtn" type="button" data-width="2" title="细">细</button>
+      <button class="wbtn active" type="button" data-width="4" title="中">中</button>
+      <button class="wbtn" type="button" data-width="8" title="粗">粗</button>
+      <div class="divider"></div>
       <button class="text" id="undoBtn" type="button">撤销</button>
       <button class="text" id="clearBtn" type="button">清空</button>
     </div>
@@ -259,6 +277,7 @@
 
   var tool = 'pen';
   var color = '#FF3B30';
+  var lineWidth = 4;
   var socket = null;
   var seq = 0;
   var canDraw = true;
@@ -269,6 +288,7 @@
   var activeStroke = null;
   var localStrokes = [];
   var remoteStrokes = {};
+  var myId = '';
   var pendingPoints = [];
   var lastSendAt = 0;
   var strokeCounter = 0;
@@ -458,7 +478,7 @@
     try { board.setPointerCapture(event.pointerId); } catch (err) {}
     strokeCounter += 1;
     var point = normalize(event);
-    var strokeWidth = tool === 'eraser' ? LINE_WIDTH * 4 : LINE_WIDTH;
+    var strokeWidth = tool === 'eraser' ? lineWidth * 4 : lineWidth;
     activeStroke = {
       id: 's-' + strokeCounter,
       tool: tool,
@@ -539,6 +559,17 @@
     });
   }
 
+  var widthButtons = toolbar.querySelectorAll('.wbtn');
+  for (var w = 0; w < widthButtons.length; w++) {
+    widthButtons[w].addEventListener('click', function (event) {
+      lineWidth = Number(event.currentTarget.getAttribute('data-width')) || 4;
+      for (var j = 0; j < widthButtons.length; j++) {
+        widthButtons[j].classList.remove('active');
+      }
+      event.currentTarget.classList.add('active');
+    });
+  }
+
   undoBtn.addEventListener('click', function () {
     if (!canDraw || !isOpen() || localStrokes.length === 0) {
       return;
@@ -570,6 +601,7 @@
     var data = message.data || {};
     if (message.type === 'hello') {
       canDraw = data.canDraw !== false;
+      myId = typeof data.clientId === 'string' ? data.clientId : '';
       if (typeof data.rev === 'number') {
         if (data.rev > rev) {
           clearBoard();
@@ -595,6 +627,10 @@
       clearBoard();
       return;
     }
+    if (message.type === 'state_snapshot') {
+      applySnapshot(data);
+      return;
+    }
     if (message.type === 'error') {
       showToast(data.message || data.code || '操作失败');
       return;
@@ -602,6 +638,36 @@
     if (message.type === 'draw_relay') {
       handleRelay(data);
     }
+  }
+
+  function applySnapshot(data) {
+    clearBoard();
+    var list = data.strokes || [];
+    for (var i = 0; i < list.length; i++) {
+      var snapshotStroke = list[i];
+      if (!snapshotStroke || !snapshotStroke.strokeId || !snapshotStroke.points ||
+          snapshotStroke.points.length === 0) {
+        continue;
+      }
+      var snapshotEntry = {
+        id: snapshotStroke.strokeId,
+        tool: snapshotStroke.tool || 'pen',
+        color: snapshotStroke.color || '#FF3B30',
+        lineWidth: snapshotStroke.lineWidth || LINE_WIDTH,
+        refWidth: snapshotStroke.refWidth || REF_WIDTH,
+        points: snapshotStroke.points.slice()
+      };
+      if (myId.length > 0 && snapshotStroke.from === myId) {
+        localStrokes.push(snapshotEntry);
+      } else {
+        remoteStrokes[String(snapshotStroke.from || '') + ':' + String(snapshotStroke.strokeId)] = snapshotEntry;
+      }
+    }
+    if (typeof data.rev === 'number') {
+      rev = data.rev;
+      revLabel.textContent = String(rev);
+    }
+    renderAll();
   }
 
   function relayKey(data) {
