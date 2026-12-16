@@ -2,7 +2,8 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { AirBoardLogger } from '../common/Logger';
 import { AirBoardQrEncoder, AirBoardQrResult } from '../common/QrEncoder';
 import { AirBoardErrorCode, AirBoardShareSession, AirBoardStateSnapshot } from '../service/ShareSessionService';
-import { AirBoardDrawPoint, AirBoardStroke } from '../protocol/DrawProtocol';
+import { AirBoardStroke } from '../protocol/DrawProtocol';
+import { AirBoardAnnotationRenderer } from '../canvas/AnnotationRenderer';
 
 @Entry
 @Component
@@ -344,89 +345,9 @@ struct Index {
     const context: CanvasRenderingContext2D = this.canvasContext;
     const width: number = context.width;
     const height: number = context.height;
-    context.globalCompositeOperation = 'source-over';
     context.clearRect(0, 0, width, height);
     const strokes: AirBoardStroke[] = this.session.getAnnotationStore().getStrokes();
-    for (const stroke of strokes) {
-      this.drawStroke(context, stroke, width, height);
-    }
-    context.globalCompositeOperation = 'source-over';
-  }
-
-  private drawStroke(context: CanvasRenderingContext2D, stroke: AirBoardStroke,
-    width: number, height: number): void {
-    const points: AirBoardDrawPoint[] = stroke.points;
-    if (points.length === 0 || width <= 0 || height <= 0) {
-      return;
-    }
-    const refWidth: number = stroke.refWidth > 0 ? stroke.refWidth : 1080;
-    const lineWidth: number = Math.max(1, stroke.lineWidth * width / refWidth);
-    context.lineWidth = lineWidth;
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    context.strokeStyle = stroke.color;
-    context.fillStyle = stroke.color;
-    context.globalCompositeOperation = stroke.tool === 'eraser' ? 'destination-out' : 'source-over';
-
-    if (stroke.tool === 'rect' || stroke.tool === 'ellipse' || stroke.tool === 'arrow') {
-      this.drawShape(context, stroke, width, height, lineWidth);
-      return;
-    }
-
-    if (points.length === 1) {
-      context.beginPath();
-      context.arc(points[0].x * width, points[0].y * height, lineWidth / 2, 0, Math.PI * 2);
-      context.fill();
-      return;
-    }
-    context.beginPath();
-    context.moveTo(points[0].x * width, points[0].y * height);
-    for (let i = 1; i < points.length; i++) {
-      context.lineTo(points[i].x * width, points[i].y * height);
-    }
-    context.stroke();
-  }
-
-  private drawShape(context: CanvasRenderingContext2D, stroke: AirBoardStroke,
-    width: number, height: number, lineWidth: number): void {
-    const points: AirBoardDrawPoint[] = stroke.points;
-    const first: AirBoardDrawPoint = points[0];
-    const last: AirBoardDrawPoint = points[points.length - 1];
-    const x1: number = first.x * width;
-    const y1: number = first.y * height;
-    const x2: number = last.x * width;
-    const y2: number = last.y * height;
-
-    if (stroke.tool === 'rect') {
-      const left: number = Math.min(x1, x2);
-      const top: number = Math.min(y1, y2);
-      context.strokeRect(left, top, Math.abs(x2 - x1), Math.abs(y2 - y1));
-      return;
-    }
-    if (stroke.tool === 'ellipse') {
-      const centerX: number = (x1 + x2) / 2;
-      const centerY: number = (y1 + y2) / 2;
-      const radiusX: number = Math.abs(x2 - x1) / 2;
-      const radiusY: number = Math.abs(y2 - y1) / 2;
-      context.beginPath();
-      context.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2);
-      context.stroke();
-      return;
-    }
-
-    context.beginPath();
-    context.moveTo(x1, y1);
-    context.lineTo(x2, y2);
-    context.stroke();
-    const angle: number = Math.atan2(y2 - y1, x2 - x1);
-    const headLength: number = Math.max(10, lineWidth * 4);
-    const spread: number = Math.PI / 7;
-    context.beginPath();
-    context.moveTo(x2, y2);
-    context.lineTo(x2 - headLength * Math.cos(angle - spread), y2 - headLength * Math.sin(angle - spread));
-    context.moveTo(x2, y2);
-    context.lineTo(x2 - headLength * Math.cos(angle + spread), y2 - headLength * Math.sin(angle + spread));
-    context.stroke();
+    AirBoardAnnotationRenderer.render(context, strokes, width, height);
   }
 
   private async copyAddress(): Promise<void> {

@@ -1,4 +1,4 @@
-import { resourceManager } from '@kit.LocalizationKit';
+﻿import { resourceManager } from '@kit.LocalizationKit';
 import { AirBoardConstants } from '../common/Constants';
 import { AirBoardLogger } from '../common/Logger';
 import { AirBoardLanAddress } from '../net/LanAddress';
@@ -405,14 +405,14 @@ export class AirBoardShareSession implements AirBoardFrameProvider, AirBoardWsSe
   }
 
   private async createFrameSource(): Promise<AirBoardFrameSource | null> {
-    const screenSource: AirBoardScreenFrameSource = new AirBoardScreenFrameSource();
+    const screenSource: AirBoardScreenFrameSource = new AirBoardScreenFrameSource(this.annotations);
     try {
       await screenSource.start();
       return screenSource;
     } catch (error) {
       AirBoardLogger.warn('screen frame source unavailable, falling back to placeholder');
     }
-    const fallback: AirBoardStaticFrameSource = new AirBoardStaticFrameSource(this.assets);
+    const fallback: AirBoardStaticFrameSource = new AirBoardStaticFrameSource(this.assets, this.annotations);
     try {
       await fallback.start();
       return fallback;
@@ -457,7 +457,7 @@ export class AirBoardShareSession implements AirBoardFrameProvider, AirBoardWsSe
     AirBoardLogger.warn('no screen frame captured in time, falling back to placeholder frame');
     this.frameSource = null;
     await this.stopSource(current);
-    const fallback: AirBoardStaticFrameSource = new AirBoardStaticFrameSource(this.assets);
+    const fallback: AirBoardStaticFrameSource = new AirBoardStaticFrameSource(this.assets, this.annotations);
     try {
       await fallback.start();
     } catch (error) {

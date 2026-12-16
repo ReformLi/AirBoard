@@ -1,8 +1,10 @@
 import { AirBoardDrawPoint, AirBoardStroke } from '../protocol/DrawProtocol';
+import { AirBoardStrokeOverlay } from '../capture/FrameSource';
 
-export class AirBoardAnnotationStore {
+export class AirBoardAnnotationStore implements AirBoardStrokeOverlay {
   private strokes: AirBoardStroke[] = [];
   private revision: number = 0;
+  private changeToken: number = 0;
   private listener: (() => void) | null = null;
 
   setListener(listener: (() => void) | null): void {
@@ -15,6 +17,10 @@ export class AirBoardAnnotationStore {
 
   getRevision(): number {
     return this.revision;
+  }
+
+  getChangeToken(): number {
+    return this.changeToken;
   }
 
   begin(stroke: AirBoardStroke): void {
@@ -99,6 +105,7 @@ export class AirBoardAnnotationStore {
   }
 
   private notify(): void {
+    this.changeToken++;
     const listener: (() => void) | null = this.listener;
     if (listener !== null) {
       listener();

@@ -1,3 +1,5 @@
+﻿import { AirBoardStroke } from '../protocol/DrawProtocol';
+
 export interface AirBoardFrameSource {
   readonly name: string;
 
@@ -8,4 +10,10 @@ export interface AirBoardFrameSource {
   readFrame(): Promise<Uint8Array | null>;
 
   isActive(): boolean;
+}
+
+export interface AirBoardStrokeOverlay {
+  getStrokes(): AirBoardStroke[];
+
+  getChangeToken(): number;
 }

@@ -50,12 +50,12 @@ entry/
 | `pages/` | 页面级 UI（`@Entry`），只做状态展示与用户交互分发 | `Index.ets` | 直接 `new` 系统服务、直接操作 socket / 采集句柄 |
 | `service/` | 会话编排层：串联网络服务与帧源，维护运行状态并向 UI 广播 | `ShareSessionService.ets` | UI 组件、具体协议字节处理 |
 | `net/` | 网络服务层：HTTP 服务、请求/响应解析、路由、静态资源、局域网地址 | `HttpServer.ets`、`HttpRequest.ets`、`HttpResponse.ets`、`Router.ets`、`StaticAssets.ets`、`LanAddress.ets` | UI、采集逻辑 |
-| `capture/` | 画面帧源层：统一 `FrameSource` 接口 + 各平台/各模式实现 | `FrameSource.ets`、`ScreenFrameSource.ets`、`StaticFrameSource.ets` | HTTP 路由、页面状态 |
+| `capture/` | 画面帧源层：统一 `FrameSource` 接口 + 各平台/各模式实现 + JPEG 编码 | `FrameSource.ets`、`ScreenFrameSource.ets`、`StaticFrameSource.ets`、`JpegEncoder.ets` | HTTP 路由、页面状态 |
 | `common/` | 无状态工具类：常量、日志、字节处理 | `Constants.ets`、`Logger.ets`、`BytesUtil.ets` | 持有业务状态、依赖 UI |
 | `ws/` | WebSocket 服务端：握手、帧编解码、连接管理、信令分发 | `WsHub.ets`、`WsFrame.ets`、`WsConnection.ets`、`WsTypes.ets` | 绘制渲染、UI |
 | `protocol/` | 协议模型与解析：`AirBoardStroke` 等显式模型、字段校验与裁剪 | `DrawProtocol.ets` | socket 收发 |
 | `pair/` | 配对码生成与格式校验 | `PairCode.ets` | 网络字节层 |
-| `canvas/` | 标注数据存储：笔画增删、修订号、变更通知 | `AnnotationStore.ets` | 网络收发、UI 布局 |
+| `canvas/` | 标注层：笔画存储与变更通知、标注渲染（页面 Canvas 与推流帧共用）、标注合成进推流帧 | `AnnotationStore.ets`、`AnnotationRenderer.ets`、`AnnotationCompositor.ets` | 网络收发、UI 布局 |
 | `platform/`（跨平台适配层） | 平台差异接口与实现选择（录屏、网络服务、剪贴板等） | 待新增（见第 4 节） | 具体业务规则 |
 
 **依赖方向（单向，禁止反向）**：
